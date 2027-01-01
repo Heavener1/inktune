@@ -1,6 +1,12 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { BookFormat, MarkdownBookContent, TxtBookData } from "../types/book";
 import type { LocalTrack, SystemMediaState } from "../types/music";
+import {
+  controlAndroidSystemMedia,
+  getAndroidSystemMediaState,
+  isAndroidNativeBridge,
+  resolveAndroidContentUri,
+} from "./android";
 
 export interface BookFileInfoDto {
   path: string;
@@ -82,11 +88,15 @@ export async function readAudioBytes(path: string): Promise<ArrayBuffer> {
 export async function getSystemMediaState(
   preferredSessionId?: string | null,
 ): Promise<SystemMediaState> {
+  if (isAndroidNativeBridge()) {
+    const androidState = getAndroidSystemMediaState(preferredSessionId);
+    if (androidState) return androidState;
+  }
   if (!isTauriRuntime()) {
     return {
       supported: false,
       platform: "web-preview",
-      reason: "当前处于浏览器预览模式；运行 Tauri 桌面客户端后将实时接管电脑正在播放的音乐（网易云 / QQ音乐 / Spotify / 浏览器等）。",
+      reason: "当前处于浏览器预览模式；运行 Tauri 客户端后将实时接管设备正在播放的音乐（网易云 / QQ音乐 / Spotify / 浏览器等）。",
       activeSessionId: null,
       sessions: [],
     };
@@ -100,6 +110,9 @@ export async function controlSystemMedia(
   action: "toggle" | "play" | "pause" | "next" | "previous" | "stop",
   sessionId?: string | null,
 ): Promise<boolean> {
+  if (isAndroidNativeBridge()) {
+    return controlAndroidSystemMedia(action, sessionId);
+  }
   if (!isTauriRuntime()) return false;
   return invoke<boolean>("control_system_media", {
     action,
@@ -121,7 +134,8 @@ export async function pickBookFiles(): Promise<string[]> {
     ],
   });
   if (!selected) return [];
-  return Array.isArray(selected) ? selected : [selected];
+  const rawPaths = Array.isArray(selected) ? selected : [selected];
+  return rawPaths.map((p) => resolveAndroidContentUri(p, "books"));
 }
 
 export async function pickAudioFiles(): Promise<string[]> {
@@ -138,7 +152,8 @@ export async function pickAudioFiles(): Promise<string[]> {
     ],
   });
   if (!selected) return [];
-  return Array.isArray(selected) ? selected : [selected];
+  const rawPaths = Array.isArray(selected) ? selected : [selected];
+  return rawPaths.map((p) => resolveAndroidContentUri(p, "music"));
 }
 
 export async function pickAudioFolder(): Promise<string | null> {

@@ -1,7 +1,7 @@
 {
   "name": "inktune",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "All-in-one cross-platform eBook reader (EPUB/PDF/MD/TXT) with dual-mode music player (System Media + Local Library)",
   "type": "module",
   "scripts": {
@@ -11,7 +11,8 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "tauri:android:init": "tauri android init",
+    "android:overlay": "node scripts/apply-android-overlay.mjs",
+    "tauri:android:init": "tauri android init && node scripts/apply-android-overlay.mjs",
     "tauri:android:dev": "tauri android dev",
     "tauri:android:build": "tauri android build",
     "tauri:ios:init": "tauri ios init",

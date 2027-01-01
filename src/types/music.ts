@@ -22,6 +22,7 @@ export interface SystemMediaSession {
 export interface SystemMediaState {
   supported: boolean;
   platform: string;
+  needsPermission?: boolean;
   reason?: string | null;
   activeSessionId?: string | null;
   sessions: SystemMediaSession[];

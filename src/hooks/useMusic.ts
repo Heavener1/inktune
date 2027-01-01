@@ -27,6 +27,7 @@ import {
   saveMusicPrefs,
 } from "../services/storage";
 import { ambientEngine } from "../utils/ambientNoise";
+import { openAndroidNotificationAccess } from "../services/android";
 
 const browserAudioUrlCache = new Map<string, string>();
 
@@ -113,8 +114,8 @@ export function useMusic() {
       setSystemRefreshing(true);
       const st = await getSystemMediaState(preferredSessionId);
       setSystemState(st);
-      if (!st.supported && mode === "system" && isTauriRuntime()) {
-        // On mobile where system media control isn't permitted, auto-select local mode
+      if (!st.supported && mode === "system" && isTauriRuntime() && st.platform !== "android") {
+        // On platforms where system media control isn't permitted (e.g. iOS), default to local mode
         setMode("local");
       }
     } catch {
@@ -126,14 +127,33 @@ export function useMusic() {
 
   useEffect(() => {
     void refreshSystemMedia();
-    if (!isTauriRuntime()) return;
-    const timer = window.setInterval(() => {
-      if (!document.hidden) {
-        void refreshSystemMedia();
-      }
-    }, 2200);
-    return () => window.clearInterval(timer);
+    const onNativeEvent = () => {
+      void refreshSystemMedia();
+    };
+    window.addEventListener("inktune-android-ready", onNativeEvent);
+    window.addEventListener("inktune-android-resume", onNativeEvent);
+
+    let timer: number | undefined;
+    if (isTauriRuntime()) {
+      timer = window.setInterval(() => {
+        if (!document.hidden) {
+          void refreshSystemMedia();
+        }
+      }, 2200);
+    }
+    return () => {
+      window.removeEventListener("inktune-android-ready", onNativeEvent);
+      window.removeEventListener("inktune-android-resume", onNativeEvent);
+      if (timer !== undefined) window.clearInterval(timer);
+    };
   }, [refreshSystemMedia]);
+
+  const openSystemMediaPermission = useCallback(() => {
+    const ok = openAndroidNotificationAccess();
+    if (ok) {
+      showNotice("请在系统列表中找到「InkTune」并开启通知使用权，返回后自动生效");
+    }
+  }, [showNotice]);
 
   // Initialize hidden HTMLAudioElement once
   useEffect(() => {
@@ -482,6 +502,7 @@ export function useMusic() {
     activeSystemSession,
     systemRefreshing,
     refreshSystemMedia,
+    openSystemMediaPermission,
     sendSystemAction,
     selectSystemSession,
     // Ambient soundscape

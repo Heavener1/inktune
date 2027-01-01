@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { UploadCloud } from "lucide-react";
 import type { BookItem } from "./types/book";
 import { useBooks } from "./hooks/useBooks";
@@ -12,6 +12,7 @@ import { ReaderWorkspace } from "./components/reader/ReaderWorkspace";
 import { MusicBar } from "./components/music/MusicBar";
 import { MusicDrawer } from "./components/music/MusicDrawer";
 import { isTauriRuntime } from "./services/tauri";
+import { syncAndroidSystemBars } from "./services/android";
 import { READING_THEMES } from "./utils/themes";
 
 const BOOK_EXTS = new Set(["epub", "pdf", "md", "markdown", "txt"]);
@@ -41,6 +42,10 @@ export function App() {
   const [activeBookId, setActiveBookId] = useState<string | null>(null);
   const [musicDrawerOpen, setMusicDrawerOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [exitToast, setExitToast] = useState<string | null>(null);
+
+  const readerBackHandlerRef = useRef<(() => boolean) | null>(null);
+  const lastBackPressRef = useRef<number>(0);
 
   const activeBook = useMemo(
     () => books.find((b) => b.id === activeBookId) ?? null,
@@ -124,7 +129,51 @@ export function App() {
   };
 
   const readerIsDark = !!activeBook && READING_THEMES[settings.theme].isDark;
-  const activeToast = bookNotice || music.musicNotice;
+  const activeToast = exitToast || bookNotice || music.musicNotice;
+
+  // Sync Android status bar & navigation bar colors with current Bookshelf / Reader theme
+  useEffect(() => {
+    if (activeBook) {
+      const spec = READING_THEMES[settings.theme];
+      syncAndroidSystemBars(spec.isDark, spec.surface);
+    } else {
+      syncAndroidSystemBars(false, "#F4EFE5");
+    }
+  }, [activeBook, settings.theme]);
+
+  // Register unified Android hardware / gesture back button handler
+  useEffect(() => {
+    window.__inktuneHandleAndroidBack = () => {
+      if (musicDrawerOpen) {
+        setMusicDrawerOpen(false);
+        return true;
+      }
+      if (activeBook) {
+        if (readerBackHandlerRef.current) {
+          return readerBackHandlerRef.current();
+        }
+        setActiveBookId(null);
+        return true;
+      }
+      if (activeFilter !== "all") {
+        setActiveFilter("all");
+        return true;
+      }
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        return false; // Second press within 2s -> allow Android to exit app cleanly
+      }
+      lastBackPressRef.current = now;
+      setExitToast("再按一次返回键退出 InkTune");
+      window.setTimeout(() => {
+        setExitToast((prev) => (prev === "再按一次返回键退出 InkTune" ? null : prev));
+      }, 2000);
+      return true;
+    };
+    return () => {
+      delete window.__inktuneHandleAndroidBack;
+    };
+  }, [musicDrawerOpen, activeBook, activeFilter]);
 
   return (
     <div
@@ -150,6 +199,7 @@ export function App() {
             onUpdateProgress={updateProgress}
             onAddBookmark={addBookmark}
             onRemoveBookmark={removeBookmark}
+            backHandlerRef={readerBackHandlerRef}
           />
         </div>
       ) : (
@@ -189,6 +239,7 @@ export function App() {
         activeSystemSession={music.activeSystemSession}
         systemRefreshing={music.systemRefreshing}
         onRefreshSystem={music.refreshSystemMedia}
+        onOpenSystemMediaPermission={music.openSystemMediaPermission}
         onSelectSystemSession={music.selectSystemSession}
         onSystemAction={music.sendSystemAction}
         tracks={music.tracks}

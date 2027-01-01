@@ -41,6 +41,7 @@ interface MusicDrawerProps {
   activeSystemSession: SystemMediaSession | null;
   systemRefreshing: boolean;
   onRefreshSystem: () => void;
+  onOpenSystemMediaPermission: () => void;
   onSelectSystemSession: (id: string) => void;
   onSystemAction: (
     action: "toggle" | "play" | "pause" | "next" | "previous",
@@ -93,6 +94,7 @@ export function MusicDrawer({
   activeSystemSession,
   systemRefreshing,
   onRefreshSystem,
+  onOpenSystemMediaPermission,
   onSelectSystemSession,
   onSystemAction,
   tracks,
@@ -132,6 +134,7 @@ export function MusicDrawer({
     : "border-[#E9E0CF] bg-[#F7F2E8]";
 
   const effectiveDuration = localDuration || currentTrack?.durationSecs || 0;
+  const isAndroid = systemState.platform === "android";
 
   return (
     <>
@@ -178,8 +181,8 @@ export function MusicDrawer({
               }`}
             >
               <Laptop className="h-3.5 w-3.5" />
-              <span>电脑正在播放</span>
-              {systemState.sessions.length > 0 && (
+              <span>{isAndroid ? "手机正在播放" : "电脑正在播放"}</span>
+              {systemState.sessions.length > 0 && !systemState.needsPermission && (
                 <span className="rounded-full bg-black/20 px-1.5 text-[10px]">
                   {systemState.sessions.length}
                 </span>
@@ -213,6 +216,28 @@ export function MusicDrawer({
         <div className="flex-1 overflow-y-auto p-5">
           {mode === "system" ? (
             <div className="space-y-5">
+              {/* Android Notification Access Permission Card */}
+              {systemState.needsPermission && (
+                <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 sm:flex-row sm:items-center">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                      开启「通知使用权」解锁完整手机音乐接管
+                    </p>
+                    <p className={`mt-1 text-[11px] leading-relaxed ${mutedCls}`}>
+                      {systemState.reason ||
+                        "授权后可实时显示网易云 / QQ音乐 / 汽水音乐 / Spotify / B站等的歌名与封面，并自由切换当前控制的音频 App。"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenSystemMediaPermission}
+                    className="shrink-0 rounded-xl bg-[#C26D3A] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#A8592B]"
+                  >
+                    一键前往开启
+                  </button>
+                </div>
+              )}
+
               {/* System Media Hero Card */}
               <div className={`rounded-2xl border p-5 ${cardCls}`}>
                 <div className="mb-3 flex items-center justify-between">
@@ -333,10 +358,10 @@ export function MusicDrawer({
               </div>
 
               {/* Multi-app Session Switcher */}
-              {systemState.sessions.length > 0 && (
+              {systemState.sessions.length > 0 && !systemState.needsPermission && (
                 <div>
                   <p className={`mb-2 text-xs font-semibold ${mutedCls}`}>
-                    快速切换电脑音频源（共检测到 {systemState.sessions.length} 个会话）
+                    快速切换{isAndroid ? "手机" : "电脑"}音频源（共检测到 {systemState.sessions.length} 个会话）
                   </p>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {systemState.sessions.map((s) => {

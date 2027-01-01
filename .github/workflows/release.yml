@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to create/publish (e.g. v0.1.0)"
+        description: "Release tag to create/publish (e.g. v0.1.1)"
         required: true
-        default: "v0.1.0"
+        default: "v0.1.1"
 
 permissions:
   contents: write
@@ -47,19 +47,18 @@ jobs:
 
           全平台电子书阅读与双模音乐伴读工作台（基于 Rust + Tauri v2 + React）。
 
-          ### 核心特性
-          - **多格式电子书支持**：EPUB（目录/进度/主题注入）、PDF（高清渲染/缩放/夜间反色）、Markdown（代码高亮 + KaTeX 公式 + 自动目录）、TXT（Rust 智能编码识别 UTF-8/GB18030/GBK 防乱码 + 自动分章）。
-          - **双模式音乐伴读**：
-            - **电脑正在播放**：桌面端原生接管系统媒体会话（Windows SMTC / Linux MPRIS2 / macOS AppleScript），支持多播放器快速切换、同步封面及上下曲控制。
-            - **软件本地曲库**：导入本地 MP3 / FLAC / WAV / OGG / M4A / OPUS 音频或扫描整个文件夹，自动防串音。
-            - **伴读氛围音**：内置实时合成「雨落窗棂」「书房暖噪」「林间微风」。
+          ### 本版亮点与安卓专项优化
+          - **全面屏与系统栏原生适配**：Android 端接入 `WindowInsetsCompat`（含刘海/挖孔屏与底部手势/三键导航栏避让），彻底解决返回按钮与系统导航栏重叠问题，并随阅读主题自动切换深浅色状态栏。
+          - **安卓物理/侧滑返回键接管**：按「音乐抽屉 → 目录/排版面板 → 退出阅读返回书架 → 筛选复位 → 双击退出」逐层返回，不再误退应用。
+          - **安卓手机音频实时检测与控制**：接入原生 `NotificationListenerService` + `MediaSessionManager`（开启「通知使用权」后实时同步网易云/QQ音乐/汽水音乐/Spotify/B站等歌名、封面与多 App 切换），未授权前也支持 `AudioManager` 播放状态检测与基础切歌。
+          - **安卓 `content://` 文件流原生导入**：支持直接从手机文件管理器选择 EPUB / PDF / Markdown / TXT 电子书与本地音频并保留原文件名。
 
           ### 平台安装包说明
           - **Windows (x64)**：下载 `.exe`（推荐 NSIS 安装程序）或 `.msi`
           - **macOS (Apple Silicon M1–M4)**：下载 `_aarch64.dmg`
           - **macOS (Intel)**：下载 `_x64.dmg`
           - **Linux (x64)**：下载 `.AppImage`（通用便携版）、`.deb`（Ubuntu/Debian）或 `.rpm`（Fedora/RHEL）
-          - **Android (ARM64)**：下载 `_android_arm64.apk` 直接侧载安装
+          - **Android (ARM64)**：下载 `_android_arm64.apk` 直接安装
 
           > **说明**：macOS 未经过 Apple 开发者公证，首次打开若提示"无法验证开发者"，请在「系统设置 → 隐私与安全性」中点击仍要打开，或在终端执行 `xattr -cr /Applications/InkTune.app`。iOS 安装包（`.ipa`）需自行配置 Apple Developer 签名证书后在 macOS 上通过 `npm run tauri:ios:build` 构建。
           EOF
@@ -79,16 +78,13 @@ jobs:
         include:
           - label: Windows x64
             os: windows-latest
-            target: x86_64-pc-windows-msvc
-          - label: macOS Apple Silicon
+            targets: x86_64-pc-windows-msvc
+          - label: macOS Universal (ARM64 + Intel)
             os: macos-latest
-            target: aarch64-apple-darwin
-          - label: macOS Intel
-            os: macos-latest
-            target: x86_64-apple-darwin
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
           - label: Linux x64
             os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
+            targets: x86_64-unknown-linux-gnu
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -113,39 +109,45 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.targets }}
 
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: ${{ matrix.target }}
+          key: ${{ matrix.label }}
 
       - name: Install frontend dependencies
         run: npm ci
 
       - name: Build Tauri desktop bundles (Windows)
         if: runner.os == 'Windows'
-        run: npx tauri build --target ${{ matrix.target }} --ci
+        run: npx tauri build --target x86_64-pc-windows-msvc --ci
 
       - name: Build Tauri desktop bundles (Linux)
         if: runner.os == 'Linux'
         env:
           NO_STRIP: "true"
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: npx tauri build --target ${{ matrix.target }} --ci
+        run: npx tauri build --target x86_64-unknown-linux-gnu --ci
 
-      - name: Build Tauri desktop bundles (macOS)
+      - name: Build Tauri desktop bundles (macOS ARM64 & Intel)
         if: runner.os == 'macOS'
         run: |
           set -e
-          for attempt in 1 2; do
-            echo "macOS build attempt ${attempt} for ${{ matrix.target }}"
-            if npx tauri build --target ${{ matrix.target }} --bundles dmg --ci; then
-              exit 0
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            ok=0
+            for attempt in 1 2; do
+              echo "macOS build attempt ${attempt} for ${target}"
+              if npx tauri build --target "${target}" --bundles dmg --ci; then
+                ok=1
+                break
+              fi
+              sleep 5
+            done
+            if [ "$ok" -ne 1 ]; then
+              exit 1
             fi
-            sleep 5
           done
-          exit 1
 
       - name: Upload Windows assets to Release
         if: runner.os == 'Windows'
@@ -154,7 +156,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.create-release.outputs.tag }}
         run: |
-          $bundleDir = "src-tauri/target/${{ matrix.target }}/release/bundle"
+          $bundleDir = "src-tauri/target/x86_64-pc-windows-msvc/release/bundle"
           $files = @()
           $files += Get-ChildItem "$bundleDir/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue
           $files += Get-ChildItem "$bundleDir/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
@@ -174,7 +176,10 @@ jobs:
           TAG: ${{ needs.create-release.outputs.tag }}
         run: |
           shopt -s nullglob
-          FILES=(src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+          FILES=(
+            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+          )
           if [ ${#FILES[@]} -eq 0 ]; then
             echo "No macOS DMG artifacts found"
             exit 1
@@ -193,9 +198,9 @@ jobs:
         run: |
           shopt -s nullglob
           FILES=(
-            src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
-            src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
-            src-tauri/target/${{ matrix.target }}/release/bundle/rpm/*.rpm
+            src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
+            src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+            src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/rpm/*.rpm
           )
           if [ ${#FILES[@]} -eq 0 ]; then
             echo "No Linux bundle artifacts found"
@@ -245,9 +250,10 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Initialize and build Tauri Android APK
+      - name: Initialize Android project, apply InkTune native overlay, and build APK
         run: |
           npx tauri android init --ci --skip-targets-install
+          node scripts/apply-android-overlay.mjs
           npx tauri android build --apk --target aarch64 --ci
 
       - name: Align, sign, and upload Android APK

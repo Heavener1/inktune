@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from "react";
 import {
   ArrowLeft,
   Bookmark,
@@ -46,6 +46,7 @@ interface ReaderWorkspaceProps {
     chapterIndex?: number,
   ) => void;
   onRemoveBookmark: (bookmarkId: string) => void;
+  backHandlerRef?: MutableRefObject<(() => boolean) | null>;
 }
 
 export function ReaderWorkspace({
@@ -57,6 +58,7 @@ export function ReaderWorkspace({
   onUpdateProgress,
   onAddBookmark,
   onRemoveBookmark,
+  backHandlerRef,
 }: ReaderWorkspaceProps) {
   const [toc, setToc] = useState<TocEntry[]>([]);
   const [tocOpen, setTocOpen] = useState(false);
@@ -115,6 +117,26 @@ export function ReaderWorkspace({
     setTocOpen(false);
   };
 
+  // Register Android / hardware back handler for ReaderWorkspace
+  useEffect(() => {
+    if (!backHandlerRef) return;
+    backHandlerRef.current = () => {
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return true;
+      }
+      if (tocOpen) {
+        setTocOpen(false);
+        return true;
+      }
+      onClose();
+      return true;
+    };
+    return () => {
+      backHandlerRef.current = null;
+    };
+  }, [backHandlerRef, settingsOpen, tocOpen, onClose]);
+
   return (
     <div
       className="relative flex h-full w-full flex-col overflow-hidden transition-colors duration-200"
@@ -122,17 +144,18 @@ export function ReaderWorkspace({
     >
       {/* Top Reader Bar */}
       <header
-        className="z-30 flex h-13 shrink-0 items-center justify-between gap-3 border-b px-3 sm:px-5"
+        className="z-30 flex min-h-13 shrink-0 items-center justify-between gap-2 border-b px-2.5 py-1.5 sm:gap-3 sm:px-5"
         style={{ borderColor: theme.border, backgroundColor: theme.surface }}
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm font-medium transition hover:bg-black/8"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm font-medium transition hover:bg-black/8 active:bg-black/12"
+            title="返回书架"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span className="hidden sm:inline">书架</span>
+            <span>书架</span>
           </button>
 
           <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold tracking-wider ${badge.cls}`}>

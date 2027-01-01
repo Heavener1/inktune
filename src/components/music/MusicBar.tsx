@@ -59,6 +59,7 @@ export function MusicBar({
   darkSurface = false,
 }: MusicBarProps) {
   const isSystem = mode === "system";
+  const isAndroid = systemState.platform === "android";
   const isPlaying = isSystem
     ? activeSystemSession?.status === "playing"
     : localPlaying;
@@ -66,7 +67,9 @@ export function MusicBar({
   const title = isSystem
     ? activeSystemSession?.title ||
       (systemState.sessions.length === 0
-        ? "暂未检测到电脑正在播放音乐"
+        ? isAndroid
+          ? "暂未检测到手机正在播放音频"
+          : "暂未检测到电脑正在播放音乐"
         : activeSystemSession?.appName || "系统媒体")
     : currentTrack?.title || "本地曲库为空 · 点此导入音乐";
 
@@ -76,7 +79,9 @@ export function MusicBar({
           activeSystemSession.artist ? ` · ${activeSystemSession.artist}` : ""
         }`
       : systemState.supported
-        ? "打开网易云 / QQ音乐 / Spotify 后自动同步"
+        ? isAndroid
+          ? "点此开启通知使用权或播放其他音乐 App"
+          : "打开网易云 / QQ音乐 / Spotify 后自动同步"
         : "点击切换到软件本地曲库"
     : currentTrack
       ? `${currentTrack.artist} · ${formatDuration(localCurrentTime)} / ${formatDuration(
@@ -95,6 +100,7 @@ export function MusicBar({
           ? "border-[#2D313D] bg-[#181B22]/92 text-[#E5E7EC]"
           : "border-[#E3D9C6] bg-[#FFFDF8]/92 text-[#231D17]"
       }`}
+      style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
     >
       <div className="mx-auto flex h-16 max-w-screen-2xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-5">
         {/* Left: Track artwork + title */}
@@ -149,7 +155,7 @@ export function MusicBar({
           </div>
         </button>
 
-        {/* Center: Mode Quick Switcher (Computer Media <-> Local App Music) */}
+        {/* Center: Mode Quick Switcher (Device Media <-> Local App Music) */}
         <div
           className={`hidden shrink-0 items-center rounded-xl p-1 text-[11px] font-semibold md:flex ${
             darkSurface ? "bg-[#232731]" : "bg-[#F1E9DC]"
@@ -163,11 +169,11 @@ export function MusicBar({
                 ? "bg-[#C26D3A] text-white shadow-sm"
                 : "opacity-70 hover:opacity-100"
             }`}
-            title="快速切换并控制电脑正在播放的音乐软件"
+            title={isAndroid ? "控制手机正在播放的音乐软件" : "快速切换并控制电脑正在播放的音乐软件"}
           >
             <Laptop className="h-3.5 w-3.5" />
-            <span>电脑音乐</span>
-            {systemState.sessions.length > 0 && (
+            <span>{isAndroid ? "手机音频" : "电脑音乐"}</span>
+            {systemState.sessions.length > 0 && !systemState.needsPermission && (
               <span className="rounded-full bg-black/15 px-1.5 text-[10px]">
                 {systemState.sessions.length}
               </span>
@@ -188,6 +194,30 @@ export function MusicBar({
             <span>本地曲库</span>
           </button>
         </div>
+
+        {/* Mobile Compact 1-Tap Mode Switcher */}
+        <button
+          type="button"
+          onClick={() => onChangeMode(isSystem ? "local" : "system")}
+          className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold md:hidden ${
+            darkSurface
+              ? "bg-[#262B36] text-amber-300"
+              : "bg-[#F1E9DC] text-[#A45225]"
+          }`}
+          title="点击在系统音频与本地曲库间切换"
+        >
+          {isSystem ? (
+            <>
+              <Laptop className="h-3 w-3" />
+              <span>{isAndroid ? "手机" : "电脑"}</span>
+            </>
+          ) : (
+            <>
+              <Music className="h-3 w-3" />
+              <span>本地</span>
+            </>
+          )}
+        </button>
 
         {/* Right: Transport Controls + Expand Drawer */}
         <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
