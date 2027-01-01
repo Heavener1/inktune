@@ -1,0 +1,319 @@
+name: Release Cross-Platform Builds
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create/publish (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  create-release:
+    name: Prepare Draft Release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve tag and version
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Create or ensure draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          cat << 'EOF' > release_notes.md
+          ## InkTune 墨韵 ${{ steps.meta.outputs.tag }}
+
+          全平台电子书阅读与双模音乐伴读工作台（基于 Rust + Tauri v2 + React）。
+
+          ### 核心特性
+          - **多格式电子书支持**：EPUB（目录/进度/主题注入）、PDF（高清渲染/缩放/夜间反色）、Markdown（代码高亮 + KaTeX 公式 + 自动目录）、TXT（Rust 智能编码识别 UTF-8/GB18030/GBK 防乱码 + 自动分章）。
+          - **双模式音乐伴读**：
+            - **电脑正在播放**：桌面端原生接管系统媒体会话（Windows SMTC / Linux MPRIS2 / macOS AppleScript），支持多播放器快速切换、同步封面及上下曲控制。
+            - **软件本地曲库**：导入本地 MP3 / FLAC / WAV / OGG / M4A / OPUS 音频或扫描整个文件夹，自动防串音。
+            - **伴读氛围音**：内置实时合成「雨落窗棂」「书房暖噪」「林间微风」。
+
+          ### 平台安装包说明
+          - **Windows (x64)**：下载 `.exe`（推荐 NSIS 安装程序）或 `.msi`
+          - **macOS (Apple Silicon M1–M4)**：下载 `_aarch64.dmg`
+          - **macOS (Intel)**：下载 `_x64.dmg`
+          - **Linux (x64)**：下载 `.AppImage`（通用便携版）、`.deb`（Ubuntu/Debian）或 `.rpm`（Fedora/RHEL）
+          - **Android (ARM64)**：下载 `_android_arm64.apk` 直接侧载安装
+
+          > **说明**：macOS 未经过 Apple 开发者公证，首次打开若提示"无法验证开发者"，请在「系统设置 → 隐私与安全性」中点击仍要打开，或在终端执行 `xattr -cr /Applications/InkTune.app`。iOS 安装包（`.ipa`）需自行配置 Apple Developer 签名证书后在 macOS 上通过 `npm run tauri:ios:build` 构建。
+          EOF
+
+          if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release edit "$TAG" -R "${{ github.repository }}" --notes-file release_notes.md
+          else
+            gh release create "$TAG" -R "${{ github.repository }}" --draft --title "InkTune $TAG" --notes-file release_notes.md
+          fi
+
+  build-desktop:
+    name: Build Desktop (${{ matrix.label }})
+    needs: create-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - label: macOS Apple Silicon
+            os: macos-latest
+            target: aarch64-apple-darwin
+          - label: macOS Intel
+            os: macos-latest
+            target: x86_64-apple-darwin
+          - label: Linux x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Linux Tauri dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libgtk-3-dev \
+            libssl-dev \
+            libfuse2
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.target }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri desktop bundles (Windows)
+        if: runner.os == 'Windows'
+        run: npx tauri build --target ${{ matrix.target }} --ci
+
+      - name: Build Tauri desktop bundles (Linux)
+        if: runner.os == 'Linux'
+        env:
+          NO_STRIP: "true"
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npx tauri build --target ${{ matrix.target }} --ci
+
+      - name: Build Tauri desktop bundles (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -e
+          for attempt in 1 2; do
+            echo "macOS build attempt ${attempt} for ${{ matrix.target }}"
+            if npx tauri build --target ${{ matrix.target }} --bundles dmg --ci; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
+
+      - name: Upload Windows assets to Release
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          $bundleDir = "src-tauri/target/${{ matrix.target }}/release/bundle"
+          $files = @()
+          $files += Get-ChildItem "$bundleDir/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue
+          $files += Get-ChildItem "$bundleDir/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
+          if ($files.Count -eq 0) {
+            throw "No Windows bundle artifacts found in $bundleDir"
+          }
+          foreach ($f in $files) {
+            Write-Host "Uploading $($f.FullName)"
+            gh release upload "$env:TAG" "$($f.FullName)" -R "${{ github.repository }}" --clobber
+          }
+
+      - name: Upload macOS assets to Release
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          FILES=(src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "No macOS DMG artifacts found"
+            exit 1
+          fi
+          for f in "${FILES[@]}"; do
+            echo "Uploading $f"
+            gh release upload "$TAG" "$f" -R "${{ github.repository }}" --clobber
+          done
+
+      - name: Upload Linux assets to Release
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          FILES=(
+            src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+            src-tauri/target/${{ matrix.target }}/release/bundle/rpm/*.rpm
+          )
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "No Linux bundle artifacts found"
+            exit 1
+          fi
+          for f in "${FILES[@]}"; do
+            echo "Uploading $f"
+            gh release upload "$TAG" "$f" -R "${{ github.repository }}" --clobber
+          done
+
+  build-android:
+    name: Build Android (ARM64 APK)
+    needs: create-release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: aarch64-linux-android
+
+      - name: Configure Android SDK and NDK environment
+        shell: bash
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          NDK_DIR="${NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$(ls -d "$SDK_DIR"/ndk/* 2>/dev/null | sort -V | tail -n 1)}}}"
+          echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+          echo "Using ANDROID_HOME=${SDK_DIR}, NDK_HOME=${NDK_DIR}"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Initialize and build Tauri Android APK
+        run: |
+          npx tauri android init --ci --skip-targets-install
+          npx tauri android build --apk --target aarch64 --ci
+
+      - name: Align, sign, and upload Android APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+          VERSION: ${{ needs.create-release.outputs.version }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -type f -name "*.apk" | head -n 1)
+          if [ -z "$RAW_APK" ]; then
+            echo "No Android APK generated"
+            exit 1
+          fi
+          echo "Found APK: $RAW_APK"
+
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          ALIGNED_APK="InkTune_${VERSION}_android_arm64_aligned.apk"
+          FINAL_APK="InkTune_${VERSION}_android_arm64.apk"
+
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$RAW_APK" "$ALIGNED_APK"
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
+            KS_PASS="$ANDROID_KEYSTORE_PASSWORD"
+            KEY_ALIAS="$ANDROID_KEY_ALIAS"
+            KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          else
+            KS_PASS="inktune-release-key"
+            KEY_ALIAS="inktune"
+            KEY_PASS="inktune-release-key"
+            keytool -genkeypair -v \
+              -keystore release.keystore \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$KS_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=InkTune, OU=Release, O=InkTune, L=Beijing, S=Beijing, C=CN"
+          fi
+
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks release.keystore \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:${KS_PASS}" \
+            --key-pass "pass:${KEY_PASS}" \
+            --out "$FINAL_APK" \
+            "$ALIGNED_APK"
+
+          "$BUILD_TOOLS_DIR/apksigner" verify "$FINAL_APK"
+          gh release upload "$TAG" "$FINAL_APK" -R "${{ github.repository }}" --clobber
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [create-release, build-desktop, build-android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mark Release as published
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          gh release edit "$TAG" -R "${{ github.repository }}" --draft=false

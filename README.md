@@ -23,6 +23,16 @@
 - **伴读氛围音（零依赖实时合成）**
   - 内置 Web Audio 合成的「雨落窗棂」「书房暖噪」「林间微风」环境音，可独立开启或微调音量叠加。
 
+## 下载安装包（全平台 Release）
+
+前往 [GitHub Releases](https://github.com/Heavener1/inktune/releases) 直接下载各平台预编译安装包：
+- **Windows (x64)**：`.exe`（NSIS 安装程序） / `.msi`
+- **macOS (Apple Silicon & Intel)**：`_aarch64.dmg` / `_x64.dmg`
+- **Linux (x64)**：`.AppImage` / `.deb` / `.rpm`
+- **Android (ARM64)**：`_android_arm64.apk`
+
+每次推送 `v*` 标签（例如 `git tag v0.1.0 && git push origin v0.1.0`）都会通过 [release.yml](.github/workflows/release.yml) 自动构建所有平台并发布到 GitHub Releases。
+
 ## 跨平台支持与开发指南
 
 ### 环境依赖
