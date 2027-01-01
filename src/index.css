@@ -1,0 +1,165 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+@import "highlight.js/styles/github-dark-dimmed.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family:
+      "Inter",
+      "PingFang SC",
+      "Hiragino Sans GB",
+      "Microsoft YaHei UI",
+      "Microsoft YaHei",
+      system-ui,
+      -apple-system,
+      sans-serif;
+    background-color: #faf7f2;
+    color: #201c18;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Custom warm subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 108, 94, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 108, 94, 0.48);
+}
+
+/* Editorial Markdown Prose */
+.inktune-prose h1 {
+  font-size: 1.85em;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 0.4em;
+  margin-bottom: 0.7em;
+  letter-spacing: -0.015em;
+}
+.inktune-prose h2 {
+  font-size: 1.4em;
+  font-weight: 700;
+  line-height: 1.35;
+  margin-top: 1.6em;
+  margin-bottom: 0.6em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid currentColor;
+  border-color: rgba(128, 128, 128, 0.2);
+}
+.inktune-prose h3 {
+  font-size: 1.16em;
+  font-weight: 600;
+  margin-top: 1.35em;
+  margin-bottom: 0.5em;
+}
+.inktune-prose p {
+  margin-top: 0.85em;
+  margin-bottom: 0.85em;
+}
+.inktune-prose ul,
+.inktune-prose ol {
+  margin: 0.85em 0;
+  padding-left: 1.6em;
+}
+.inktune-prose ul {
+  list-style-type: disc;
+}
+.inktune-prose ol {
+  list-style-type: decimal;
+}
+.inktune-prose li {
+  margin: 0.35em 0;
+}
+.inktune-prose blockquote {
+  margin: 1.1em 0;
+  padding: 0.65em 1.1em;
+  border-left: 3px solid #c26d3a;
+  background: rgba(194, 109, 58, 0.08);
+  border-radius: 0 8px 8px 0;
+}
+.inktune-prose pre {
+  margin: 1.1em 0;
+  padding: 1rem 1.15rem;
+  border-radius: 12px;
+  overflow-x: auto;
+  background: #1e2028;
+  color: #e6e8ee;
+  font-size: 0.86em;
+  line-height: 1.6;
+}
+.inktune-prose code:not(pre code) {
+  padding: 0.14em 0.42em;
+  border-radius: 5px;
+  font-size: 0.88em;
+  background: rgba(140, 125, 110, 0.16);
+}
+.inktune-prose hr {
+  margin: 1.8em 0;
+  border: 0;
+  border-top: 1px solid rgba(128, 128, 128, 0.22);
+}
+.inktune-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.1em 0;
+  font-size: 0.92em;
+}
+.inktune-prose th,
+.inktune-prose td {
+  border: 1px solid rgba(128, 128, 128, 0.24);
+  padding: 0.55em 0.8em;
+  text-align: left;
+}
+.inktune-prose th {
+  background: rgba(128, 128, 128, 0.09);
+  font-weight: 600;
+}
+.inktune-prose img {
+  max-width: 100%;
+  border-radius: 10px;
+  margin: 1rem auto;
+  display: block;
+}
+.inktune-prose a {
+  color: #c26d3a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Equalizer animation for live playing music */
+@keyframes eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.eq-bar-1 {
+  animation: eq-bounce 0.85s ease-in-out infinite;
+  transform-origin: bottom;
+}
+.eq-bar-2 {
+  animation: eq-bounce 0.65s ease-in-out 0.18s infinite;
+  transform-origin: bottom;
+}
+.eq-bar-3 {
+  animation: eq-bounce 0.95s ease-in-out 0.34s infinite;
+  transform-origin: bottom;
+}

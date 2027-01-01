@@ -1,0 +1,46 @@
+[package]
+name = "inktune"
+version = "0.1.0"
+description = "All-in-one cross-platform eBook reader (EPUB/PDF/MD/TXT) with dual-mode music player (System Media Control + Local Library)"
+authors = ["MaoDie <1917601133@qq.com>"]
+edition = "2021"
+
+[lib]
+name = "inktune_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+encoding_rs = "0.8"
+chardetng = "0.1"
+regex = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+lofty = "0.22"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.58", features = [
+  "Media_Control",
+  "Storage_Streams",
+  "Foundation",
+  "Foundation_Collections",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+# Keep dev builds compact and fast on Windows (avoids multi-GB PDBs for dependency crates)
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
